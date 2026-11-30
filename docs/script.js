@@ -1,14 +1,13 @@
 
 function validateTaskForm() {
-
-    // Constantes para traer la info del form
+    // Obtener la información del formulario
     const nombre = document.getElementById("task-name").value.trim();
     const descripcion = document.getElementById("task-Description").value.trim();
     const asignadoA = document.getElementById("task-assignment").value.trim();
     const fechaDeEntrega = document.getElementById("task-date").value;
     const estado = document.getElementById("task-status").value;
 
-    // Condicionales del form
+    // Validar los campos del formulario
     if (nombre === "" || nombre.length <= 8) {
         alert("El nombre debe tener más de 8 caracteres");
         return false;
@@ -37,48 +36,28 @@ function validateTaskForm() {
     return true;
 }
 
-
-// Creamos la clase (blue print) del gestor de tareas y sus métodos.
+// Creamos la clase (blueprint) del gestor de tareas y sus métodos
 class TaskManager {
-
     constructor() {
         this.tareas = [];
-        this.siguienteId = 1;
     }
 
-    save() {
-        localStorage.setItem("myPlanningTask.tasks", JSON.stringify(this.tareas));
-        localStorage.setItem("myPlanningTask.siguienteId", String(this.siguienteId));
-    }
+    // Cargar las tareas desde el backend
+    async load() {
+        // Solicitar las tareas a Spring Boot
+        const tareasBackend = await getTasks();
 
-    load() {
-        const tareasGuardadas = localStorage.getItem("myPlanningTask.tasks");
-
-        if (tareasGuardadas === null) {
-            return false;
-        }
-
-        const tareas = JSON.parse(tareasGuardadas);
-
-        if (!Array.isArray(tareas)) {
-            throw new TypeError("Las tareas guardadas deben ser un arreglo.");
-        }
-
-        this.tareas = tareas;
-
-        const siguienteIdGuardado = localStorage.getItem("myPlanningTask.siguienteId");
-        const siguienteId = siguienteIdGuardado === null ? NaN : Number(siguienteIdGuardado);
-
-        const siguienteIdPorTareas = this.tareas.reduce(
-            (maxId, tarea) => Math.max(maxId, Number(tarea.id) || 0),
-            0
-        ) + 1;
-
-        if (siguienteIdGuardado !== null && (!Number.isInteger(siguienteId) || siguienteId < 1)) {
-            throw new TypeError("El siguiente ID guardado no es válido.");
-        }
-
-        this.siguienteId = Math.max(siguienteId || 1, siguienteIdPorTareas);
+        // Adaptar los datos recibidos al formato del frontend
+        this.tareas = tareasBackend.map(function (tarea) {
+            return {
+                id: tarea.id,
+                nombre: tarea.nombre,
+                descripcion: tarea.descripcion,
+                asignadoA: tarea.asignadoA,
+                fechaDeEntrega: tarea.fechaEntrega,
+                estado: tarea.estado
+            };
+        });
 
         return true;
     }
@@ -95,43 +74,81 @@ class TaskManager {
         return this.tareas.find(tarea => tarea.id === taskId);
     }
 
-    addTask(tarea) {
-        tarea.id = this.siguienteId;
-        this.siguienteId++;
-        this.tareas.push(tarea);
-        this.save();
+    // Crear una tarea en el backend
+    async addTask(tarea) {
+        // Enviar la tarea a Spring Boot
+        const tareaCreada = await createTask(tarea);
+
+        // Adaptar la respuesta del backend al formato del frontend
+        const tareaFrontend = {
+            id: tareaCreada.id,
+            nombre: tareaCreada.nombre,
+            descripcion: tareaCreada.descripcion,
+            asignadoA: tareaCreada.asignadoA,
+            fechaDeEntrega: tareaCreada.fechaEntrega,
+            estado: tareaCreada.estado
+        };
+
+        // Agregar la tarea al arreglo local
+        this.tareas.push(tareaFrontend);
+
+        return tareaFrontend;
     }
 
-    deleteTask(taskId) {
+    // Eliminar una tarea del backend
+    async deleteTask(taskId) {
+        // Solicitar al backend que elimine la tarea
+        await deleteTaskApi(taskId);
+
+        // Eliminar la tarea del arreglo local
         this.tareas = this.tareas.filter(tarea => tarea.id !== taskId);
-        this.save();
     }
 
-    updateTask(taskId, estado) {
-        const tarea = this.tareas.find(tarea => tarea.id === taskId);
+    // Actualizar el estado de una tarea en el backend
+    async updateTask(taskId, estado) {
+        // Buscar la tarea en el arreglo local
+        const tarea = this.getTaskById(taskId);
 
-        if (tarea) {
-            tarea.estado = estado;
-            this.save();
+        if (!tarea) {
+            return false;
         }
+
+        // Enviar el nuevo estado al backend
+        const tareaActualizada = await updateTaskStatusApi(taskId, estado);
+
+        // Actualizar el estado local después de la respuesta del backend
+        tarea.estado = tareaActualizada.estado;
+
+        return true;
     }
 
-    assignTask(taskId, asignadoA) {
-        const tarea = this.tareas.find(tarea => tarea.id === taskId);
+    // Actualizar la persona asignada a una tarea
+    async assignTask(taskId, asignadoA) {
+        // Buscar la tarea en el arreglo local
+        const tarea = this.getTaskById(taskId);
 
-        if (tarea) {
-            tarea.asignadoA = asignadoA;
-            this.save();
+        if (!tarea) {
+            return false;
         }
+
+        // Crear una copia de la tarea con el nuevo responsable
+        const tareaActualizada = {
+            ...tarea,
+            asignadoA: asignadoA
+        };
+
+        // Enviar la tarea completa al backend
+        await updateTaskApi(taskId, tareaActualizada);
+
+        // Actualizar el responsable en el arreglo local
+        tarea.asignadoA = asignadoA;
+
+        return true;
     }
 }
 
-
-//vamos a construir ahora si el gestor  de taks
+// Crear el gestor de tareas
 const administradorTareas = new TaskManager();
-
-
-
 
 // Obtener elementos del HTML
 const formulario = document.getElementById("form-tareas");
@@ -140,25 +157,18 @@ const btnNuevaTarea = document.getElementById("btnNuevaTarea-Newtask");
 const btnCierraForm = document.getElementById("btncierraform");
 const tableroTareas = document.querySelector(".task-board-tablero");
 
-
-
 // Abrir formulario
 btnNuevaTarea.addEventListener("click", function () {
     contenedorForm.showModal();
 });
-
-
 
 // Cerrar formulario
 btnCierraForm.addEventListener("click", function () {
     contenedorForm.close();
 });
 
-
-
-// Cantidades que hay en los contadores y actualizarlos 
+// Actualizar los contadores de tareas
 function actualizarContadores() {
-
     document.getElementById("cantidadHacer").textContent =
         administradorTareas.getTasksWithStatus("pendiente").length;
 
@@ -172,11 +182,8 @@ function actualizarContadores() {
         administradorTareas.getTasksWithStatus("hecho").length;
 }
 
-
-
 // Volver a dibujar todas las tareas desde el TaskManager
 function renderTasks() {
-
     document.getElementById("tareasHacer").innerHTML = "";
     document.getElementById("tareasProceso").innerHTML = "";
     document.getElementById("tareasRevision").innerHTML = "";
@@ -185,11 +192,8 @@ function renderTasks() {
     administradorTareas.getAllTasks().forEach(mostrarTarea);
 }
 
-
-
 // Mostrar una tarea en el tablero
 function mostrarTarea(tarea) {
-
     let columna;
 
     if (tarea.estado === "pendiente") {
@@ -202,7 +206,6 @@ function mostrarTarea(tarea) {
         columna = document.getElementById("tareasHechas");
     }
 
-
     const tarjeta = document.createElement("div");
     tarjeta.classList.add("tarjeta-tarea");
     tarjeta.dataset.id = tarea.id;
@@ -212,7 +215,6 @@ function mostrarTarea(tarea) {
     tarjeta.addEventListener("dragstart", function (event) {
         event.dataTransfer.setData("text/plain", tarea.id);
     });
-
 
     const titulo = document.createElement("h3");
     titulo.textContent = tarea.nombre;
@@ -229,7 +231,6 @@ function mostrarTarea(tarea) {
     const estado = document.createElement("p");
     estado.classList.add("estado-tarea");
 
-
     if (tarea.estado === "pendiente") {
         estado.textContent = "Estado: PENDIENTE";
     } else if (tarea.estado === "proceso") {
@@ -240,21 +241,28 @@ function mostrarTarea(tarea) {
         estado.textContent = "Estado: HECHO";
     }
 
-
+    // Crear botón para eliminar la tarea
     const btnEliminar = document.createElement("button");
     btnEliminar.type = "button";
     btnEliminar.classList.add("btn", "btn-eliminar");
     btnEliminar.textContent = "Eliminar";
 
-    btnEliminar.addEventListener("click", function () {
-        administradorTareas.deleteTask(tarea.id);
-        renderTasks();
-    });
+    btnEliminar.addEventListener("click", async function () {
+        try {
+            // Eliminar la tarea en el backend
+            await administradorTareas.deleteTask(tarea.id);
 
+            // Volver a dibujar el tablero
+            renderTasks();
+        } catch (error) {
+            console.error("Error al eliminar la tarea:", error);
+            alert("No fue posible eliminar la tarea.");
+        }
+    });
 
     tarjeta.append(titulo, descripcion, asignado, fecha, estado);
 
-
+    // Mostrar botón para marcar como hecha
     if (tarea.estado !== "hecho") {
         const btnHecho = document.createElement("button");
         btnHecho.type = "button";
@@ -263,69 +271,31 @@ function mostrarTarea(tarea) {
         tarjeta.append(btnHecho);
     }
 
-
     tarjeta.append(btnEliminar);
     columna.appendChild(tarjeta);
 
     actualizarContadores();
 }
 
+// Recuperar las tareas desde el backend
+async function inicializarAplicacion() {
+    try {
+        // Esperar a que Spring Boot entregue las tareas
+        await administradorTareas.load();
 
-
-// Datos de prueba en JS . 
-const tareasEjemplo = [
-    {
-        nombre: "Diseñar página principal",
-        descripcion: "Preparar la estructura visual de la página principal.",
-        asignadoA: "Ana Martínez",
-        fechaDeEntrega: "2026-11-02",
-        estado: "pendiente"
-    },
-    {
-        nombre: "Crear formulario de tareas",
-        descripcion: "Construir los campos para registrar nuevas tareas.",
-        asignadoA: "Laura Gómez",
-        fechaDeEntrega: "2026-11-03",
-        estado: "pendiente"
-    },
-    {
-        nombre: "Validar datos ingresados",
-        descripcion: "Comprobar que los campos cumplan las reglas definidas.",
-        asignadoA: "Carlos Pérez",
-        fechaDeEntrega: "2026-11-04",
-        estado: "proceso"
-    },
-    {
-        nombre: "Revisar diseño de tarjetas",
-        descripcion: "Verificar que la información se muestre correctamente.",
-        asignadoA: "Sofía Torres",
-        fechaDeEntrega: "2026-11-05",
-        estado: "revision"
-    },
-    {
-        nombre: "Probar eliminación de tareas",
-        descripcion: "Comprobar que las tareas eliminadas desaparezcan del tablero.",
-        asignadoA: "Daniel Rojas",
-        fechaDeEntrega: "2026-11-06",
-        estado: "hecho"
+        // Mostrar las tareas en el tablero
+        renderTasks();
+    } catch (error) {
+        console.error("Error al cargar las tareas:", error);
+        alert("No fue posible cargar las tareas desde el servidor.");
     }
-];
-
-
-
-// Recuperar las tareas guardadas; usar ejemplos solo en la primera ejecución.
-if (!administradorTareas.load()) {
-    tareasEjemplo.forEach(function (tarea) {
-        administradorTareas.addTask(tarea);
-    });
 }
 
-renderTasks();
-
-
+// Ejecutar la inicialización al cargar la aplicación
+inicializarAplicacion();
 
 // Guardar una tarea desde el formulario
-formulario.addEventListener("submit", function (event) {
+formulario.addEventListener("submit", async function (event) {
     event.preventDefault();
 
     if (!validateTaskForm()) {
@@ -340,18 +310,26 @@ formulario.addEventListener("submit", function (event) {
         estado: document.getElementById("task-status").value
     };
 
-    administradorTareas.addTask(tarea);
-    renderTasks();
+    try {
+        // Esperar a que el backend cree la tarea
+        await administradorTareas.addTask(tarea);
 
-    formulario.reset();
-    contenedorForm.close();
+        // Mostrar la nueva tarea en el tablero
+        renderTasks();
+
+        // Limpiar el formulario
+        formulario.reset();
+
+        // Cerrar el formulario
+        contenedorForm.close();
+    } catch (error) {
+        console.error("Error al crear la tarea:", error);
+        alert("No fue posible guardar la tarea. Verifica que el servidor esté funcionando.");
+    }
 });
 
-
-
 // Un solo listener para los botones de todas las tarjetas
-tableroTareas.addEventListener("click", function (event) {
-
+tableroTareas.addEventListener("click", async function (event) {
     if (!event.target.classList.contains("done-button")) {
         return;
     }
@@ -361,26 +339,29 @@ tableroTareas.addEventListener("click", function (event) {
     const tarea = administradorTareas.getTaskById(taskId);
 
     if (tarea) {
-        administradorTareas.updateTask(taskId, "hecho");
-        renderTasks();
+        try {
+            // Actualizar la tarea en el backend
+            await administradorTareas.updateTask(taskId, "hecho");
+
+            // Volver a dibujar el tablero
+            renderTasks();
+        } catch (error) {
+            console.error("Error al actualizar la tarea:", error);
+            alert("No fue posible actualizar el estado de la tarea.");
+        }
     }
-
 });
-
-
 
 // Permitir soltar tarjetas en las columnas
 const columnas = document.querySelectorAll(".columna");
 
 columnas.forEach(function (columna) {
-
     columna.addEventListener("dragover", function (event) {
         event.preventDefault();
     });
 
-
     // Detectar cuando soltamos una tarjeta
-    columna.addEventListener("drop", function (event) {
+    columna.addEventListener("drop", async function (event) {
         event.preventDefault();
 
         // Obtener el ID de la tarea que estamos moviendo
@@ -402,34 +383,30 @@ columnas.forEach(function (columna) {
         }
 
         // Actualizar el estado de la tarea
-        administradorTareas.updateTask(taskId, nuevoEstado);
+        try {
+            await administradorTareas.updateTask(taskId, nuevoEstado);
 
-        // Buscar la tarjeta que estamos moviendo
-        const tarjeta = document.querySelector(`[data-id="${taskId}"]`);
+            // Volver a dibujar el tablero con el nuevo estado
+            renderTasks();
 
-        // Mover la tarjeta a la nueva columna
-        renderTasks();
+            // Actualizar los contadores
+            actualizarContadores();
+        } catch (error) {
+            console.error("Error al cambiar el estado de la tarea:", error);
+            alert("No fue posible mover la tarea. Se restaurará su posición.");
 
-        // Actualizar el estado que se muestra en la tarjeta
-        // renderTasks() vuelve a crear la tarjeta con su nuevo estado
-
-        // Actualizar los contadores
-        actualizarContadores();
-
+            // Restaurar el tablero con los datos actuales
+            renderTasks();
+        }
     });
-
 });
 
-
 // Personalización del tema claro y oscuro
-
 const btnModoClaro = document.getElementById("btnModoClaro");
 const btnModoOscuro = document.getElementById("btnModoOscuro");
 
-
 // Aplicar el tema seleccionado
 function aplicarTema(tema) {
-
     document.body.setAttribute("data-theme", tema);
 
     btnModoClaro.classList.remove("activo");
@@ -445,7 +422,6 @@ function aplicarTema(tema) {
     localStorage.setItem("myPlanningTask.theme", tema);
 }
 
-
 // Recuperar el tema guardado
 const temaGuardado = localStorage.getItem("myPlanningTask.theme");
 
@@ -455,12 +431,10 @@ if (temaGuardado) {
     aplicarTema("light");
 }
 
-
 // Cambiar al modo claro
 btnModoClaro.addEventListener("click", function () {
     aplicarTema("light");
 });
-
 
 // Cambiar al modo oscuro
 btnModoOscuro.addEventListener("click", function () {

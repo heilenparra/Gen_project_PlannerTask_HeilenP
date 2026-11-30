@@ -10,45 +10,45 @@
 </head>
 
 <body>
-    
-<!-- Fondos animados para los temas -->
-<div class="fondos-animados">
 
-    <!-- Fondo modo claro -->
-    <video id="videoModoClaro" class="video-fondo" autoplay muted loop playsinline>
-        <source src="assets/backgrounds/clouds-light.mp4" type="video/mp4">
-    </video>
+    <!-- Fondos animados para los temas -->
+    <div class="fondos-animados">
 
-    <!-- Fondo modo oscuro -->
-    <video id="videoModoOscuro" class="video-fondo" autoplay muted loop playsinline>
-        <source src="assets/backgrounds/night-dark.mp4" type="video/mp4">
-    </video>
+        <!-- Fondo modo claro -->
+        <video id="videoModoClaro" class="video-fondo" autoplay muted loop playsinline>
+            <source src="assets/backgrounds/clouds-light.mp4" type="video/mp4">
+        </video>
 
-</div>
-<header>
-    <a href="#" class="banner">My Planning Task</a>
+        <!-- Fondo modo oscuro -->
+        <video id="videoModoOscuro" class="video-fondo" autoplay muted loop playsinline>
+            <source src="assets/backgrounds/night-dark.mp4" type="video/mp4">
+        </video>
 
-    <div class="header-acciones">
+    </div>
+    <header>
+        <a href="#" class="banner">My Planning Task</a>
 
-        <!-- Personalización del tema -->
-        <div class="toggle-tema">
+        <div class="header-acciones">
 
-            <button id="btnModoClaro" type="button" aria-label="Modo claro">
-                ☀
-            </button>
+            <!-- Personalización del tema -->
+            <div class="toggle-tema">
 
-            <button id="btnModoOscuro" type="button" aria-label="Modo oscuro">
-                ☾
+                <button id="btnModoClaro" type="button" aria-label="Modo claro">
+                    ☀
+                </button>
+
+                <button id="btnModoOscuro" type="button" aria-label="Modo oscuro">
+                    ☾
+                </button>
+
+            </div>
+
+            <button type="button" id="btnNuevaTarea-Newtask" class="btn">
+                Nueva Tarea
             </button>
 
         </div>
-
-        <button type="button" id="btnNuevaTarea-Newtask" class="btn">
-            Nueva Tarea
-        </button>
-
-    </div>
-</header>
+    </header>
 
     <main class="container-fluid">
         <section class="titulo-principal">
@@ -146,6 +146,8 @@
 
         </form>
     </dialog>
+
+    <script src="taskApi.js"></script>
 
     <script src="script.js"></script>
 </body>
